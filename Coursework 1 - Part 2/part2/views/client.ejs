@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+    <%- include('header'); -%>
+    <h2 class="title">Welcome to Quiplash!</h2>
+    <div id="game">
+        <!-- Shows as the default in case of connection issues -->
+        <div v-if="!connected">
+            <p>Connecting...</p>
+        </div>
+        <!-- Registration and login phase -->
+        <div v-else-if="!role" class="mt-3">
+            <h2>Please Register or Login</h2>
+            <!-- Username input box -->
+            <div class="mb-3">
+                <label for="username" class="form-label">Username:</label>
+                <input type="text" id="username" v-model="username" class="form-control">
+            </div>
+            <!-- Password input box -->
+            <div class="mb-3">
+                <label for="password" class="form-label">Password:</label>
+                <input type="password" id="password" v-model="password" class="form-control">
+            </div>
+            <!-- Login and register buttons -->
+            <div class="mb-3">
+                <button @click="register" class="btn btn-primary">Register</button>
+                <button @click="login" class="btn btn-success">Login</button>
+            </div>
+            <!-- Error messages if registration failed or not, and if login failed -->
+            <div v-if="registrationFailed" class="alert alert-danger">
+                {{ registrationFailed }}
+            </div>
+            <div v-if="loginFailed" class="alert alert-danger mt-2">
+                {{ loginFailed }}
+            </div>
+            <div v-if="registrationSuccess" class="alert alert-success">
+                {{ registrationSuccess }}
+            </div>              
+        </div>
+        <!-- Main interface when the user is logged in -->
+        <div v-else class="mt-3">
+            <!-- Shows the username and player role -->
+            <h2>Hey, {{ username }}!</h2>
+            <p>You are a {{ role }}.</p>
+            <!-- Lists only all the players joined -->
+            <div class="mt-3">
+                <h3>Players Joined:</h3>
+                <ul>
+                    <li v-for="player in players">{{ player }}</li>
+                </ul>
+            </div>
+            <!-- Shows the current round number and changes as game progresses -->
+            <p class="mt-3">Round: {{ roundNumber }} of 3</p>
+            <!-- Audience members list will show if any exist, otherwise the label will be hidden -->
+            <div v-if="audienceMembers.length > 0" class="mt-3">
+                <h3>Audience Members:</h3>
+                <ul>
+                    <li v-for="audience in audienceMembers">{{ audience }}</li>
+                </ul>
+            </div>
+            <!-- These display messages such as needing enough players, these can be set and cleared in game.js after actions -->
+            <div v-if="infoMessage" class="alert alert-info mt-3">
+                {{ infoMessage }}
+            </div> 
+            <!-- Error message for global validation checks -->
+            <div v-if="errorMsg" class="alert alert-danger mt-3">
+                {{ errorMsg }}
+            </div>
+            <!-- Shows the advance/next button but only if the role is delegated as admin -->
+            <div v-if="username === adminUsername" class="mt-3">
+                <p>Advance the game as an admin using the button below.</p>
+                <button @click="advanceGame" class="btn btn-warning">
+                    {{ nextButtonText }}
+                </button>
+            </div>
+            <!-- Shows in the prompt submission phase -->
+            <div v-if="gameState !== 'waiting' && (role === 'player' || canSubmitPrompt)" class="mt-4">
+                <h3>Submit a Prompt</h3>
+                <input type="text" v-model="newPrompt" class="form-control" placeholder="Enter your prompt here">
+                <button @click="submitPrompt" class="btn btn-primary mt-2">Submit Prompt</button>
+                <!-- Informational messages depending if successful or not -->
+                <div v-if="promptFail" class="alert alert-danger mt-2">
+                    {{ promptFail }}
+                </div>
+                <div v-if="promptSuccess" class="alert alert-success mt-2">
+                    {{ promptSuccess }}
+                </div>
+            </div>                     
+            <!-- Shows in the answer prompt phase -->
+            <div v-if="currentPrompt" class="mt-4">
+                <h3>Answer the Prompt:</h3>
+                <p><strong>{{ currentPrompt.text }}</strong></p>
+                <textarea v-model="answerText" class="form-control" rows="3" placeholder="Enter your answer here"></textarea>
+                <button @click="submitAnswer" class="btn btn-primary mt-2">Submit Answer</button>
+            </div>
+            <div class="mt-2"></div> <!-- May work to add spacing, remove if doesn't -->
+            <div v-else-if="gameState === 'waitingForOthers'" class="mt-4">
+                <p>Waiting for other players to finish answering...</p>
+            </div>
+            <!-- Shows during the voting prompt depending if they're the author of that message and if they already voted -->
+            <div v-if="votingPrompt">
+                <h3>{{ votingPrompt.promptText }}</h3>
+                <div v-if="![votingPrompt.answer1.username, votingPrompt.answer2.username].includes(username) && !voted">
+                  <button class="btn btn-info me-2" @click="submitVote(1)">
+                    {{ votingPrompt.answer1.text }}
+                  </button>
+                  <button class="btn btn-info" @click="submitVote(2)">
+                    {{ votingPrompt.answer2.text }}
+                  </button>
+                </div>
+                <div v-else-if="voted">
+                  <p>Waiting for others to finish voting...</p>
+                </div>
+                <div v-else>
+                  <p>You can't vote right now.</p>
+                </div>
+            </div>              
+            <!-- Chat Interface (enhanced it to make it look a little better) -->
+            <div v-if="role" class="mt-4">
+                <h4>Chat with other players:</h4>
+                <%- include('chat'); -%>
+            </div>          
+        </div>
+    </div>
+    <%- include('footer'); -%>
+</html>

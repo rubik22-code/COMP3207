@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+    <%- include('header'); -%>
+    <body>
+    <h2 class="title">Quiplash Display</h2>
+    <div id="display">
+        <!-- Default option in case of connection issues -->
+        <div v-if="!connected">
+            <p>Connecting to the game server...</p>
+        </div>
+        <div v-else>
+            <!-- Shows during the waiting phase -->
+            <div v-if="gameState === 'waiting'">
+                <h3>Waiting for players (need at least 3)</h3>
+                <p>Players Joined: {{ players.join(', ') }}</p>
+                <p>URL to join: http://localhost:8080/</p>
+            </div>
+            <!-- Shows during  the submission phase -->
+            <div v-else-if="gameState === 'promptSubmission'">
+                <h3>Prompt Submission Phase</h3>
+                <p>Players and audience are submitting prompts...</p>
+                <p>Total Prompts Submitted: {{ submittedPrompts.length }}</p>
+                <ul>
+                <li v-for="prompt in submittedPrompts">
+                    "{{ prompt.text }}" submitted by <strong>{{ prompt.username }}</strong>
+                </li>
+                </ul>
+            </div>          
+            <!-- Shows during the answering phase -->
+            <div v-else-if="gameState === 'answerSubmission'">
+                <h3>Answering Prompts</h3>
+                <p>Players are now answering prompts. Waiting for all answers...</p>
+            </div>
+            <!-- Shows during the voting phase -->
+            <div v-else-if="gameState === 'voting'">
+                <h3>Voting in Progress</h3>
+                <div v-if="votingPrompt">
+                    <p>Prompt: {{ votingPrompt.promptText }}</p>
+                    <p>Answers hidden (players are voting)...</p>
+                </div>
+            </div>
+            <!-- Shows which player answered at the results phase -->
+            <div v-if="gameState === 'results'" class="answer-status mt-4">
+                <h3>Player Answer Status</h3>
+                <ul>
+                    <li v-for="player in answeredPlayers">
+                        <strong>{{ player }}</strong>: Answered
+                    </li>
+                    <li v-for="player in unansweredPlayers">
+                        <strong>{{ player }}</strong>: Did not answer
+                    </li>
+                </ul>
+            </div>       
+            <!-- Shows each of the player's votes towards their questions -->
+            <div v-if="gameState === 'results'">
+                <h3>Round Results</h3>
+                <div v-for="result in roundResults">
+                    <p><strong>{{ result.promptText }}</strong></p>
+                    <p>
+                        <strong>{{ result.answer1.username }}:</strong> 
+                        "{{ result.answer1.text }}" - Votes: {{ result.answer1.votes }}
+                    </p>
+                    <p>
+                        <strong>{{ result.answer2.username }}:</strong> 
+                        "{{ result.answer2.text }}" - Votes: {{ result.answer2.votes }}
+                    </p>
+                </div>
+                <h4>Current Scores:</h4>
+                <ul>
+                    <li v-for="(score, player) in playerScores">{{ player }}: {{ score }}</li>
+                </ul>
+            </div>              
+            <!-- Shows the final scores for the total game followed by the podium from previous games -->
+            <div v-if="gameState === 'gameOver'">
+                <h3>Game Over</h3>
+                <p>Final Scores:</p>
+                <ul>
+                <li v-for="(score, playerName) in playerScores">{{ playerName }}: {{ score }}</li>
+                </ul>
+                <div v-if="podium && podium.gold && podium.silver && podium.bronze"> 
+                <h4>Podium</h4>
+                <p>Gold: {{ podium.gold[0].username }} - {{ podium.gold[0].total_score }}</p> 
+                <p>Silver: {{ podium.silver[0].username }} - {{ podium.silver[0].total_score }}</p> 
+                <p>Bronze: {{ podium.bronze[0].username }} - {{ podium.bronze[0].total_score }}</p> 
+                </div>
+            </div>                 
+        </div>
+    </div>
+
+<%- include('footer'); -%>
+
+<!-- Vue instances and listeners to update the display as the game transitions states, similar to client.ejs receiving from game.js -->
+<script>
+    var displaySocket = io();
+    var displayApp = new Vue({
+        el: '#display',
+        data: {
+            connected: false,
+            gameState: 'waiting',
+            players: [],
+            audienceMembers: [],
+            playerScores: {},
+            votingPrompt: null,
+            roundResults: [],
+            votingResultInfo: null,
+            answeredPlayers: [],
+            submittedPrompts: [],
+            podium: null
+        },
+        mounted: function() {
+            this.setupSocket();
+        },
+        methods: {
+            setupSocket() {
+                const self = this;
+    
+                displaySocket.on('connect', () => {
+                    self.connected = true;
+                });
+    
+                displaySocket.on('disconnect', () => {
+                    self.connected = false;
+                });
+    
+                displaySocket.on('updateState', (state) => {
+                    self.players = state.players;
+                    self.audienceMembers = state.audienceMembers;
+                });
+    
+                displaySocket.on('gameStateChanged', (data) => {
+                    self.gameState = data.gameState;
+                });
+    
+                displaySocket.on('votingPrompt', (data) => {
+                    self.votingPrompt = data;
+                });
+    
+                displaySocket.on('votingResults', (data) => {
+                    displayApp.votingResultInfo = data;
+                    displayApp.votingPrompt = null;
+                });
+    
+                displaySocket.on('roundResults', function(data) {
+                    self.roundResults = data.votingResults;
+                    self.playerScores = data.playerScores;
+                    self.answeredPlayers = data.answeredPlayers || [];
+                    self.unansweredPlayers = data.unansweredPlayers || [];
+                });
+
+                displaySocket.on('finalScores', (scores) => {
+                    self.playerScores = scores;
+                    self.gameState = 'gameOver';
+                });
+
+                displaySocket.on('promptListUpdate', (data) => {
+                    displayApp.submittedPrompts = data.prompts;
+                });
+
+                displaySocket.on('podiumData', function(data) {
+                    displayApp.podium = data;
+                });
+
+            }
+        }
+    });
+    </script>
+</body>
+</html>
